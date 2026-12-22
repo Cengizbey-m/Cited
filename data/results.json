@@ -1,0 +1,27 @@
+{
+  "questions": 76,
+  "sections": 1042,
+  "retrieval": {
+    "bm25": {
+      "recall@1": 0.196,
+      "recall@3": 0.304,
+      "recall@5": 0.429,
+      "recall@8": 0.518,
+      "mrr": 0.288
+    },
+    "hybrid": {
+      "recall@1": 0.429,
+      "recall@3": 0.589,
+      "recall@5": 0.661,
+      "recall@8": 0.732,
+      "mrr": 0.534
+    },
+    "vector": {
+      "recall@1": 0.446,
+      "recall@3": 0.607,
+      "recall@5": 0.714,
+      "recall@8": 0.839,
+      "mrr": 0.564
+    }
+  }
+}

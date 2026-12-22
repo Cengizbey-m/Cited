@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      answers:
+        description: Also run the agent against an open model
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - run: pytest --cov=cited --cov-fail-under=85
+
+  retrieval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: cited eval --min-recall 0.7
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --tag cited .
+      - name: The container answers a search
+        run: |
+          docker run --detach --name cited --publish 8000:8000 cited
+          timeout 60 sh -c 'until curl --silent --fail localhost:8000/health; do sleep 2; done'
+          curl --silent --fail "localhost:8000/search?q=how+many+days+to+answer+an+access+request" | grep "PIPEDA s. 8"
+
+  # An open model on the runner: slow, but free, repeatable and without a key. Started by hand.
+  answers:
+    if: github.event_name == 'workflow_dispatch' && inputs.answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    services:
+      ollama:
+        image: ollama/ollama
+        ports: ["11434:11434"]
+        env:
+          OLLAMA_CONTEXT_LENGTH: 16384
+    env:
+      CITED_MODEL: qwen3:4b
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - run: curl --silent --fail localhost:11434/api/pull --data "{\"model\":\"$CITED_MODEL\",\"stream\":false}"
+      - run: cited eval --answers --sample 24
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: data/results.json
