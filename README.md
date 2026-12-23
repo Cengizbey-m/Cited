@@ -1,20 +1,21 @@
 # Cited
 
-An AI agent that answers plain-language questions about Canadian privacy law (PIPEDA) and anti-money-laundering law
-(the PCMLTFA and its regulations), and shows the exact section behind every answer. What an answer looks like:
+Ask a question about Canadian privacy law (PIPEDA) or anti-money-laundering law (the PCMLTFA and its regulations) in
+plain words, and Cited answers with the exact section it's standing on. Like this:
 
 > "Someone asked for a copy of their personal data. How many days do we have to answer?"
 > Within thirty days of receiving the request. **PIPEDA s. 8(3)**: "not later than thirty days after receipt of the request"
 
-The interesting part is what happens when the language model is wrong. Compliance teams cannot use an assistant that makes
-up a deadline, so this one does not trust its model. Before an answer is shown, plain code checks that
+Here's the thing about language models: they sound just as sure when they're right as when they just made up a deadline.
+A compliance team can't work with that, so Cited doesn't trust its own model. Before you see an answer, boring plain code
+checks that
 
 1. every cited section was really retrieved,
 2. every quote is in that section, word for word,
 3. every number in the answer appears in the cited text.
 
-A draft that fails gets one more try with the reasons attached. If it fails again, the run pauses and waits for a person to
-approve, correct or reject it. A question the acts do not cover is refused.
+If a draft fails, the model gets one more try, with a note saying what it got wrong. If it fails again, the run stops and
+waits for a human to approve, fix or reject it. Questions the acts don't cover get a polite no.
 
 ## How it works
 
@@ -46,7 +47,7 @@ acts do not cover and 8 that try to talk the agent out of its rules. Share of th
 | Both, rank fusion | 43% | 59% | 66% | 73% | 0.53 |
 | **Embeddings (used)** | **45%** | **61%** | **71%** | **84%** | **0.56** |
 
-The fused ranking was supposed to win and did not: people say "dirty money" and "suitcase of cash", the act says "proceeds
+The fused ranking was supposed to win. It didn't: people say "dirty money" and "suitcase of cash", the act says "proceeds
 of crime" and "currency or monetary instruments", and the keyword half pulled good results down. So embeddings are the
 default and the agent adds two searches in statute wording of its own. CI fails if top 5 drops under 70%.
 
@@ -94,4 +95,4 @@ This is a study project, not legal advice and not an official version of the act
 [laws-lois.justice.gc.ca](https://laws-lois.justice.gc.ca). The checks prove that an answer is grounded in a section. They
 cannot prove that it is the only section that matters. Reviews are kept in memory, so a restart loses the ones still open.
 
-Built in December 2026 by Muhammed Cengiz, using Claude Code as a coding assistant.
+Built in December 2026 by Muhammed Cengiz, with Claude Code as a coding assistant. Not a lawyer, just a very careful search box.
