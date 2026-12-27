@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  UV: uv==0.13.17
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -22,12 +25,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-      - run: pip install -e ".[dev]"
+      - run: pip install "$UV" && uv sync --frozen --extra dev && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy
       - run: pytest --cov=cited --cov-fail-under=85
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install "$UV" && uv sync --frozen --extra dev --extra browser && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - run: playwright install --with-deps --only-shell chromium
+      - run: pytest tests/browser
 
   retrieval:
     runs-on: ubuntu-latest
@@ -36,8 +49,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-      - run: pip install -e .
+      - run: pip install "$UV" && uv sync --frozen && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - run: cited eval --min-recall 0.7
 
   image:
@@ -45,11 +57,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --tag cited .
-      - name: The container answers a search
+      - name: The container answers a search without any network
         run: |
-          docker run --detach --name cited --publish 8000:8000 cited
-          timeout 60 sh -c 'until curl --silent --fail localhost:8000/health; do sleep 2; done'
-          curl --silent --fail "localhost:8000/search?q=how+many+days+to+answer+an+access+request" | grep "PIPEDA s. 8"
+          docker run --detach --name cited --network none cited
+          get="import sys, urllib.request as u; print(u.urlopen('http://localhost:8000' + sys.argv[1]).read().decode())"
+          timeout 60 sh -c "until docker exec cited python -c \"$get\" /health; do sleep 2; done"
+          docker exec cited python -c "$get" "/search?q=how+many+days+to+answer+an+access+request" | grep "PIPEDA s. 8"
 
   # An open model on the runner: slow, but free, repeatable and without a key. Started by hand.
   answers:
@@ -69,8 +82,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
-      - run: pip install -e .
+      - run: pip install "$UV" && uv sync --frozen && echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - run: curl --silent --fail localhost:11434/api/pull --data "{\"model\":\"$CITED_MODEL\",\"stream\":false}"
       - run: cited eval --answers --sample 24
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

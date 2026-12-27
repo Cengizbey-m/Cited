@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from functools import cache
 from pathlib import Path
@@ -17,7 +18,8 @@ QUERY_PREFIX = "Represent this sentence for searching relevant passages: "  # th
 def _model() -> Any:
     from fastembed import TextEmbedding  # imported late: loading it takes seconds and most tests do not need it
 
-    return TextEmbedding(MODEL, cache_dir=str(Path.home() / ".cache" / "fastembed"))
+    folder = os.environ.get("FASTEMBED_CACHE_PATH", str(Path.home() / ".cache" / "fastembed"))
+    return TextEmbedding(MODEL, cache_dir=folder)
 
 
 def embed_sections(texts: Sequence[str]) -> np.ndarray:
