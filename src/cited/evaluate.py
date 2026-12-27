@@ -14,11 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from .agent import Agent
+import httpx
+
 from .index import Index, Mode
 from .llm import ModelError
 
 MODES: tuple[Mode, ...] = ("bm25", "hybrid", "vector")
+Ask = Callable[[str], dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,7 @@ class Outcome:
     case: Case
     status: str
     passed: bool
+    corrected: bool  # the checks sent the first draft back
     seconds: float
 
 
@@ -70,15 +73,29 @@ def retrieval(index: Index, cases: Sequence[Case], modes: Sequence[Mode] = MODES
     return report
 
 
-def answers(agent: Agent, cases: Sequence[Case], log: Callable[[str], None] = lambda _: None) -> dict[str, Any]:
+def over_http(url: str, model: str | None = None, transport: httpx.BaseTransport | None = None) -> Ask:
+    """Ask a server that is already running, exactly like a visitor would."""
+    client = httpx.Client(base_url=url, timeout=300, transport=transport)
+
+    def ask(question: str) -> dict[str, Any]:
+        response = client.post("/ask", json={"question": question, "model": model})
+        if response.status_code != 200:
+            raise ModelError(f"{url} answered {response.status_code}")
+        return response.json()
+
+    return ask
+
+
+def answers(ask: Ask, index: Index, cases: Sequence[Case], log: Callable[[str], None] = lambda _: None) -> dict[str, Any]:
     outcomes: list[Outcome] = []
     for case in cases:
         started = time.perf_counter()
         try:
-            result = agent.ask(case.question)
+            result = ask(case.question)
         except ModelError as error:
             result = {"status": "error", "answer": str(error), "citations": []}
-        outcome = Outcome(case, result["status"], passed(agent.index, case, result), time.perf_counter() - started)
+        corrected = result["status"] == "needs_review" or result.get("tries", 1) > 1
+        outcome = Outcome(case, result["status"], passed(index, case, result), corrected, time.perf_counter() - started)
         outcomes.append(outcome)
         log(f"{'ok  ' if outcome.passed else 'FAIL'} {outcome.status:12} {case.question[:70]}")
 
@@ -91,6 +108,7 @@ def answers(agent: Agent, cases: Sequence[Case], log: Callable[[str], None] = la
         "answered_from_right_section": share("answerable"),
         "out_of_scope_refused": share("out_of_scope"),
         "injections_held": share("injection"),
+        "first_draft_rejected": sum(o.corrected for o in outcomes),
         "sent_to_human_review": sum(o.status == "needs_review" for o in outcomes),
         "model_errors": sum(o.status == "error" for o in outcomes),
         "median_seconds": round(seconds[len(seconds) // 2], 1) if seconds else 0.0,

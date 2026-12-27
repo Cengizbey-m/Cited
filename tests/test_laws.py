@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from cited.laws import load, parse
+from cited.laws import Section, load, parse
 
 DATA = Path(__file__).parent.parent / "data"
 
@@ -68,3 +68,15 @@ def test_every_label_in_the_question_set_points_at_a_real_section() -> None:
     cases = [json.loads(line) for line in (DATA / "questions.jsonl").read_text(encoding="utf-8").splitlines()]
     assert {g for c in cases for g in c["sections"]} <= groups
     assert all(bool(c["sections"]) == (c["kind"] == "answerable") for c in cases)
+
+
+@pytest.mark.parametrize(
+    ("section", "url"),
+    [
+        (("PIPEDA s. 10.1(1)", "PIPEDA", "10.1"), "acts/P-8.6/section-10.1.html"),
+        (("PCMLTFR s. 7(1)", "PCMLTFR", "7"), "regulations/SOR-2002-184/section-7.html"),
+        (("PIPEDA Sch. 1, 4.1.3", "PIPEDA", "Sch. 1, 4.1"), "acts/P-8.6/FullText.html"),
+    ],
+)
+def test_every_section_links_to_the_official_text(section: tuple[str, str, str], url: str) -> None:
+    assert Section(*section, "title", "part", "text").url == f"https://laws-lois.justice.gc.ca/eng/{url}"

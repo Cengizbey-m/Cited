@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
+from .check import problems
 from .index import Index
 
 
@@ -31,5 +32,12 @@ def create_server(index: Index) -> MCPServer:
             near = [i for i in index.by_id if i.startswith(section.strip())][:10]
             return {"error": "unknown section", "did_you_mean": near}
         return {"section": found.id, "title": found.title, "part": found.part, "text": found.text}
+
+    @server.tool()
+    def check_answer(answer: str, citations: list[dict[str, str]]) -> dict[str, Any]:
+        """Check your own answer before you give it. Each citation needs "section" (an id) and "quote" (word for word).
+        Finds unknown sections, quotes that are not in their section, and numbers that are nowhere in the cited text."""
+        found = problems({"answer": answer, "citations": citations}, index.by_id)
+        return {"proved": not found, "problems": found}
 
     return server

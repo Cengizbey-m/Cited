@@ -16,6 +16,7 @@ from pathlib import Path
 import httpx
 
 BASE_URL = "https://raw.githubusercontent.com/justicecanada/laws-lois-xml/main/eng"
+OFFICIAL_URL = "https://laws-lois.justice.gc.ca/eng"
 SPLIT_AT = 1400  # characters; longer sections are cut into their subsections
 
 
@@ -39,7 +40,9 @@ SOURCES = (
         "Money laundering regulations",
     ),
 )
+NAME = {source.key: source.name for source in SOURCES}
 TOPIC = {source.key: source.topic for source in SOURCES}
+PATH = {source.key: source.path for source in SOURCES}
 
 
 @dataclass(frozen=True)
@@ -64,6 +67,12 @@ class Section:
     def embeddable(self) -> str:
         """Topic and title first, then the start of the text: long sections dilute a small embedding model."""
         return f"{TOPIC.get(self.act, self.act)}. {self.title}. {self.text[:700]}"
+
+    @property
+    def url(self) -> str:
+        """Where Justice Canada publishes this section. The schedules have no page of their own."""
+        page = "FullText" if self.section.startswith("Sch.") else f"section-{self.section}"
+        return f"{OFFICIAL_URL}/{PATH[self.act]}/{page}.html"
 
 
 SKIP = {"HistoricalNote", "Footnote", "FootnoteRef", "MarginalNote", "DefinedTermFr"}

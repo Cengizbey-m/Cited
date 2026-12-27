@@ -38,6 +38,11 @@ class ScriptedModel:
     def __init__(self, *replies: dict[str, Any] | Exception):
         self.replies = list(replies)
         self.asked: list[tuple[str, str]] = []
+        self.variants: list[tuple[str | None, str | None]] = []
+
+    def variant(self, api_key: str | None = None, chat_model: str | None = None) -> ScriptedModel:
+        self.variants.append((api_key, chat_model))
+        return self
 
     def json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
         self.asked.append((system, user))

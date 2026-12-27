@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -49,3 +50,26 @@ def test_gives_up_after_five_tries() -> None:
 def test_anything_but_the_requested_json_is_an_error(response: httpx.Response) -> None:
     with pytest.raises(ModelError):
         model(response)[0].json("s", "u", {})
+
+
+def test_a_variant_uses_another_key_and_model_and_leaves_the_original_alone() -> None:
+    llm, requests, _ = model(chat("{}"), chat("{}"), chat("{}"))
+    llm.variant(api_key="for this request", chat_model="another-model").json("s", "u", {})
+    llm.variant().json("s", "u", {})
+    llm.json("s", "u", {})
+    assert [r.headers["authorization"] for r in requests] == ["Bearer for this request", "Bearer key", "Bearer key"]
+    assert [json.loads(r.content)["model"] for r in requests] == ["another-model", "a-model", "a-model"]
+
+
+def test_the_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CITED_MODEL", "first, second")
+    monkeypatch.setenv("CITED_TRIES", "2")
+    settings = Settings.from_env()
+    assert (settings.chat_model, settings.models, settings.tries) == ("first", ("first", "second"), 2)
+
+
+def test_the_number_of_tries_can_be_lowered() -> None:
+    llm, requests, _ = model(httpx.Response(429), httpx.Response(429))
+    with pytest.raises(ModelError):
+        OpenAICompatible(replace(SETTINGS, tries=2), llm._client, lambda _: None).json("s", "u", {})
+    assert len(requests) == 2

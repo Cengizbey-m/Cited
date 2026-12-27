@@ -2,8 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
+import uvicorn
+from fastapi.testclient import TestClient
 
-from cited import cli
+from cited import cli, evaluate
 from cited.index import Index
 from cited.llm import ModelError
 from conftest import GOOD, ScriptedModel, plan
@@ -48,3 +50,35 @@ def test_eval_can_run_the_whole_agent(monkeypatch: pytest.MonkeyPatch, small_ind
     monkeypatch.setattr(cli, "OpenAICompatible", lambda: ScriptedModel(plan("time limit"), GOOD))
     assert cli.main(["eval", "--answers"]) == 0
     assert json.loads((small_index / "results.json").read_text())["answers"]["answered_from_right_section"] == 1.0
+
+
+def test_eval_can_measure_a_running_server(monkeypatch: pytest.MonkeyPatch, small_index: Path) -> None:
+    def over_http(url: str, model: str | None) -> object:
+        return lambda question: {"status": "answered", "answer": f"{url} {model}", "citations": GOOD["citations"], "tries": 1}
+
+    monkeypatch.setattr(evaluate, "over_http", over_http)
+    assert cli.main(["eval", "--answers", "--url", "https://cited.test", "--model", "a-model"]) == 0
+    report = json.loads((small_index / "results.json").read_text())
+    assert (report["model"], report["answers"]["answered_from_right_section"]) == ("a-model", 1.0)
+
+
+def test_serve_opens_the_page_and_loads_the_index_behind_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    started = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.update(app=app, **options))
+    monkeypatch.setattr(cli, "OpenAICompatible", lambda: ScriptedModel(plan("time limit"), GOOD))
+    monkeypatch.setenv("PORT", "8123")
+    assert cli.main(["serve"]) == 0
+    assert started["port"] == 8123
+    api = TestClient(started["app"])
+    assert api.get("/health").json()["sections"] == 4
+    assert api.post("/ask", json={"question": "How many days do we have?"}).json()["status"] == "answered"
+
+
+def test_a_demo_writes_no_access_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    logs = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: logs.append(options["access_log"]))
+    monkeypatch.setattr(cli, "OpenAICompatible", ScriptedModel)
+    cli.main(["serve"])
+    monkeypatch.setenv("CITED_DEMO", "1")
+    cli.main(["serve"])
+    assert logs == [True, False]

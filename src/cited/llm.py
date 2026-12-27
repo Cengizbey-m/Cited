@@ -6,13 +6,12 @@ import json
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import httpx
 
 RETRY_ON = {429, 500, 502, 503, 504}
-TRIES = 5
 MAX_TOKENS = 4000  # a model that thinks first spends this on its thoughts too, so it is far above what an answer needs
 
 
@@ -23,6 +22,10 @@ class ModelError(RuntimeError):
 class ChatModel(Protocol):
     def json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]: ...
 
+    def variant(self, api_key: str | None = None, chat_model: str | None = None) -> ChatModel:
+        """The same model for one request, with that request's own key or another model behind the same address."""
+        ...
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -31,16 +34,21 @@ class Settings:
     chat_model: str
     timeout: float
     reasoning: str = "none"  # sent as reasoning_effort; "omit" for a server that does not know the field
+    tries: int = 5  # fewer where somebody is waiting for the answer
+    models: tuple[str, ...] = ()  # everything a caller may choose from; the first one is chat_model
 
     @classmethod
     def from_env(cls) -> Settings:
         env = os.environ.get
+        models = tuple(name.strip() for name in env("CITED_MODEL", "qwen3:4b").split(","))
         return cls(
             base_url=env("CITED_BASE_URL", "http://localhost:11434/v1").rstrip("/"),
             api_key=env("CITED_API_KEY", "not-needed-locally"),
-            chat_model=env("CITED_MODEL", "qwen3:4b"),
+            chat_model=models[0],
             timeout=float(env("CITED_TIMEOUT", "300")),
             reasoning=env("CITED_REASONING", "none"),
+            tries=int(env("CITED_TRIES", "5")),
+            models=models,
         )
 
 
@@ -55,13 +63,18 @@ class OpenAICompatible:
         self._client = client or httpx.Client(timeout=self.settings.timeout)
         self._sleep = sleep
 
+    def variant(self, api_key: str | None = None, chat_model: str | None = None) -> OpenAICompatible:
+        mine = self.settings
+        settings = replace(mine, api_key=api_key or mine.api_key, chat_model=chat_model or mine.chat_model)
+        return OpenAICompatible(settings, self._client, self._sleep)
+
     def _post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         url = f"{self.settings.base_url}/{path}"
         headers = {"Authorization": f"Bearer {self.settings.api_key}"}
         try:
-            for attempt in range(1, TRIES + 1):
+            for attempt in range(1, self.settings.tries + 1):
                 response = self._client.post(url, json=body, headers=headers)
-                if response.status_code not in RETRY_ON or attempt == TRIES:
+                if response.status_code not in RETRY_ON or attempt == self.settings.tries:
                     break
                 self._sleep(_pause(response, attempt))
             response.raise_for_status()
