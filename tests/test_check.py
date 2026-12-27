@@ -1,6 +1,8 @@
+from dataclasses import replace
+
 import pytest
 
-from cited.check import numbers, problems
+from cited.check import examine, numbers, problems
 from conftest import GOOD, SECTIONS, draft
 
 RETRIEVED = {s.id: s for s in SECTIONS}
@@ -38,3 +40,29 @@ def test_a_number_the_user_typed_may_be_repeated() -> None:
 def test_numbers_are_compared_in_one_form() -> None:
     assert numbers("$10,000 within thirty days, or 24 hours") == {"10000", "30", "24"}
     assert numbers("twenty-four hours") == {"24"}
+
+
+def test_the_report_shows_where_the_proof_stands() -> None:
+    report = examine(GOOD, RETRIEVED)
+    [cited] = report["citations"]
+    [number] = report["numbers"]
+    law = RETRIEVED["PIPEDA s. 8(3)"].text
+    assert law[slice(*cited["place"])] == "not later than thirty days after receipt of the request"
+    assert [(n["value"], law[slice(*n["place"])]) for n in cited["numbers"]] == [("30", "thirty")]
+    assert GOOD["answer"][slice(*number["place"])] == "30"
+    assert (cited["known"], number["proved"], report["problems"]) == (True, True, [])
+
+
+def test_the_report_marks_what_is_made_up() -> None:
+    answer = draft("Within 45 days.", ("PIPEDA s. 8(3)", "not later than forty-five days after receipt"), ("PIPEDA s. 999", "x"))
+    report = examine(answer, RETRIEVED)
+    assert [(c["known"], c["place"]) for c in report["citations"]] == [(True, None), (False, None)]
+    assert [(n["value"], n["proved"]) for n in report["numbers"]] == [("45", False)]
+    assert len(report["problems"]) == 3
+
+
+def test_a_quote_is_found_at_its_place_in_the_original_text() -> None:
+    section = replace(SECTIONS[1], text="The bank’s  “client” shall\nanswer within thirty days.")
+    answer = draft("Thirty days.", (section.id, 'the bank\'s "client" shall answer'))
+    [cited] = examine(answer, {section.id: section})["citations"]
+    assert section.text[slice(*cited["place"])] == "The bank’s  “client” shall\nanswer"

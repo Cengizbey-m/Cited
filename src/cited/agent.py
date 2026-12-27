@@ -9,14 +9,16 @@ plan -> retrieve -> answer -> verify -> finish
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from typing import Any, Literal, TypedDict
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 
-from .check import problems
+from .check import examine
 from .index import Index, fuse_hits
 from .laws import SOURCES
 from .llm import ChatModel
@@ -75,15 +77,23 @@ class State(TypedDict, total=False):
     retrieved: list[str]
     tries: int
     draft: dict[str, Any]
+    proof: dict[str, Any]
     problems: list[str]
     result: dict[str, Any]
+
+
+class Asked(TypedDict):
+    """What one run needs but must never remember: a model can carry somebody's key, and the state is written down."""
+
+    model: ChatModel
 
 
 class Agent:
     def __init__(self, index: Index, model: ChatModel):
         self.index = index
         self.model = model
-        graph = StateGraph(State)
+        self.memory = InMemorySaver()
+        graph = StateGraph(State, context_schema=Asked)
         graph.add_node("plan", self._plan)
         graph.add_node("retrieve", self._retrieve)
         graph.add_node("answer", self._answer)
@@ -99,26 +109,43 @@ class Agent:
         graph.add_edge("finish", END)
         graph.add_edge("refuse", END)
         graph.add_edge("human_review", END)
-        self.graph = graph.compile(checkpointer=InMemorySaver())
+        self.graph = graph.compile(checkpointer=self.memory)
 
-    def ask(self, question: str) -> dict[str, Any]:
+    def ask(self, question: str, model: ChatModel | None = None) -> dict[str, Any]:
         """Run one question. A run that stops for a person comes back as needs_review with the id to resume it."""
+        *_, last = self.steps(question, model)
+        return last["result"]
+
+    def steps(self, question: str, model: ChatModel | None = None) -> Iterator[dict[str, Any]]:
+        """The same run, one report per step as it happens. Only the last one has a result."""
         run_id = uuid.uuid4().hex
         config: RunnableConfig = {"configurable": {"thread_id": run_id}}
-        state = self.graph.invoke({"question": question.strip(), "tries": 0}, config)
-        if waiting := state.get("__interrupt__"):
-            return {"status": "needs_review", "review_id": run_id, **waiting[0].value}
-        return state["result"]
+        asked = Asked(model=model or self.model)
+        paused = False
+        try:
+            start: State = {"question": question.strip(), "tries": 0}
+            for update in self.graph.stream(start, config, context=asked, stream_mode="updates"):
+                for step, change in update.items():
+                    if step == "__interrupt__":
+                        paused = True
+                        step = "human_review"
+                        change = {"result": {"status": "needs_review", "review_id": run_id, **change[0].value}}
+                    yield {"step": step, **change}
+        finally:
+            if not paused:
+                self.memory.delete_thread(run_id)
 
     def review(self, review_id: str, decision: Literal["approve", "reject"], answer: str | None = None) -> dict[str, Any]:
         config: RunnableConfig = {"configurable": {"thread_id": review_id}}
         if "human_review" not in self.graph.get_state(config).next:
             raise KeyError(review_id)
         verdict: Command[Any] = Command(resume={"decision": decision, "answer": answer})
-        return self.graph.invoke(verdict, config)["result"]
+        result = self.graph.invoke(verdict, config)["result"]
+        self.memory.delete_thread(review_id)
+        return result
 
-    def _plan(self, state: State) -> State:
-        reply = self.model.json(PLAN, state["question"], PLAN_SCHEMA)
+    def _plan(self, state: State, runtime: Runtime[Asked]) -> State:
+        reply = runtime.context["model"].json(PLAN, state["question"], PLAN_SCHEMA)
         searches = [str(s) for s in reply.get("searches") or [] if str(s).strip()][:2]
         return {"in_scope": bool(reply.get("in_scope")), "searches": searches}
 
@@ -126,14 +153,14 @@ class Agent:
         rankings = [self.index.search(query, k=TOP_K) for query in [state["question"], *state["searches"]]]
         return {"retrieved": [hit.section.id for hit in fuse_hits(rankings)[:TOP_K]]}
 
-    def _answer(self, state: State) -> State:
+    def _answer(self, state: State, runtime: Runtime[Asked]) -> State:
         sections = "\n\n".join(
             f"[{i}]\n{self.index.by_id[i].title}\n{self.index.by_id[i].text[:SHOWN]}" for i in state["retrieved"]
         )
         user = f"SECTIONS\n{sections}\n\nQUESTION\n{state['question']}"
         if state.get("problems"):
             user += "\n\nYOUR LAST ANSWER WAS REJECTED\n" + "\n".join(f"- {p}" for p in state["problems"])
-        reply = self.model.json(ANSWER, user, ANSWER_SCHEMA)
+        reply = runtime.context["model"].json(ANSWER, user, ANSWER_SCHEMA)
         draft = {
             "answerable": bool(reply.get("answerable")),
             "answer": str(reply.get("answer") or ""),
@@ -143,7 +170,8 @@ class Agent:
 
     def _verify(self, state: State) -> State:
         retrieved = {i: self.index.by_id[i] for i in state["retrieved"]}
-        return {"problems": problems(state["draft"], retrieved, state["question"])}
+        proof = examine(state["draft"], retrieved, state["question"])
+        return {"proof": proof, "problems": proof["problems"]}
 
     @staticmethod
     def _after_verify(state: State) -> str:
@@ -162,8 +190,8 @@ class Agent:
 
     @staticmethod
     def _finish(state: State) -> State:
-        draft = state["draft"]
-        return {"result": {"status": "answered", "answer": draft["answer"], "citations": draft["citations"], "reviewed": False}}
+        draft = {"answer": state["draft"]["answer"], "citations": state["draft"]["citations"]}
+        return {"result": {"status": "answered", **draft, "reviewed": False, "tries": state["tries"]}}
 
     @staticmethod
     def _refuse(state: State) -> State:

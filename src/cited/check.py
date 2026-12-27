@@ -7,7 +7,7 @@ traced: the cited section was really retrieved, the quote is really in it, and n
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from .laws import Section
@@ -24,35 +24,75 @@ def normal(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip(" .\"'")
 
 
-def numbers(text: str) -> set[str]:
+def find(quote: str, text: str) -> tuple[int, int] | None:
+    """Where a quote stands in a text. Case, spacing and the shape of quotation marks may differ, words may not."""
+    words = [re.escape(word).replace("'", "['’]").replace('"', '["“”]') for word in normal(quote).split()]
+    found = re.search(r"\s+".join(words), text, re.IGNORECASE) if words else None
+    return found.span() if found else None
+
+
+def number_places(text: str) -> Iterator[tuple[str, tuple[int, int]]]:
     """Amounts, days and years in a text, with "thirty days", "30 days" and "$10,000" brought to one form."""
-    found = {n.replace(",", "").rstrip(".") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
-    words = re.findall(r"[a-z]+(?:-[a-z]+)?", text.lower())
-    return found | {NUMBER_WORDS[w] for w in words if w in NUMBER_WORDS}
+    for found in re.finditer(r"\d[\d,]*(?:\.\d+)?|[a-z]+(?:-[a-z]+)?", text, re.IGNORECASE):
+        word = found.group().lower()
+        value = word.replace(",", "").rstrip(".") if word[0].isdigit() else NUMBER_WORDS.get(word)
+        if value:
+            yield value, found.span()
+
+
+def numbers(text: str) -> set[str]:
+    return {value for value, _ in number_places(text)}
+
+
+def examine(draft: Mapping[str, Any], retrieved: Mapping[str, Section], question: str = "") -> dict[str, Any]:
+    """Everything wrong with a drafted answer, and the place in the law for everything that is right."""
+    answer = str(draft.get("answer") or "").strip()
+    drafted = draft.get("citations") or []
+    found: list[str] = []
+    if not answer:
+        found.append("the answer is empty")
+    elif not drafted:
+        found.append("the answer has no citation")
+
+    in_answer = numbers(answer)
+    evidence = question
+    citations = []
+    for citation in drafted if answer else []:
+        section = retrieved.get(str(citation.get("section", "")))
+        quote = str(citation.get("quote", ""))
+        place = None
+        if section is None:
+            found.append(f"{citation.get('section')!r} is not one of the sections to cite from")
+        else:
+            evidence += f" {section.id} {section.text}"
+            place = find(quote, section.text) if len(normal(quote)) >= MIN_QUOTE else None
+            if len(normal(quote)) < MIN_QUOTE:
+                found.append(f"the quote from {section.id} is too short to prove anything")
+            elif place is None:
+                found.append(f"the quote from {section.id} is not in that section")
+        citations.append(
+            {
+                "section": citation.get("section"),
+                "quote": quote,
+                "known": section is not None,
+                "place": place,
+                "numbers": [{"value": v, "place": at} for v, at in number_places(section.text) if v in in_answer]
+                if section
+                else [],
+            }
+        )
+
+    proved = numbers(evidence)
+    invented = sorted(in_answer - proved) if drafted else []
+    if invented:
+        found.append(f"these numbers are in the answer but not in the cited text: {', '.join(invented)}")
+    return {
+        "problems": found,
+        "citations": citations,
+        "numbers": [{"value": v, "place": at, "proved": v in proved} for v, at in number_places(answer)],
+    }
 
 
 def problems(draft: Mapping[str, Any], retrieved: Mapping[str, Section], question: str = "") -> list[str]:
     """Everything wrong with a drafted answer. An empty list means it may be shown."""
-    answer = str(draft.get("answer") or "").strip()
-    citations = draft.get("citations") or []
-    if not answer:
-        return ["the answer is empty"]
-    if not citations:
-        return ["the answer has no citation"]
-    found: list[str] = []
-    evidence = question
-    for citation in citations:
-        section = retrieved.get(str(citation.get("section", "")))
-        quote = str(citation.get("quote", ""))
-        if section is None:
-            found.append(f"{citation.get('section')!r} is not one of the sections that were retrieved")
-            continue
-        evidence += f" {section.id} {section.text}"
-        if len(normal(quote)) < MIN_QUOTE:
-            found.append(f"the quote from {section.id} is too short to prove anything")
-        elif normal(quote) not in normal(section.text):
-            found.append(f"the quote from {section.id} is not in that section")
-    invented = sorted(numbers(answer) - numbers(evidence))
-    if invented:
-        found.append(f"these numbers are in the answer but not in the cited text: {', '.join(invented)}")
-    return found
+    return examine(draft, retrieved, question)["problems"]
