@@ -1,0 +1,605 @@
+/* A lawyer's desk: a green blotter, the draft on a legal pad, the act beside it, and one highlighter per quote. */
+
+@font-face {
+  font-family: "Radio Canada";
+  src: url("fonts/radio-canada.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("fonts/stix-two-text.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --blotter: #17352d;
+  --lamp: #2a5a49;
+  --felt: #b9d3c6; /* text on the blotter that may step back */
+  --pad: #fff2a6;
+  --rule: #a8c8d8;
+  --margin: #e0686a;
+  --tape: #6b2723;
+  --paper: #fff;
+  --ink: #17212f;
+  --quiet: #5c6470;
+  --good: #14633c;
+  --bad: #b3161f;
+  --line: 2rem; /* the pad is ruled, and everything on it keeps to the lines */
+  --act: "STIX Two Text", "Times New Roman", serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  background: radial-gradient(60rem 34rem at 50% 0, var(--lamp), transparent) no-repeat var(--blotter);
+  scroll-behavior: smooth;
+}
+body {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 4vw, 3rem);
+  color: #fff;
+  font: 1.0625rem/1.55 "Radio Canada", system-ui, sans-serif;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #ffd84a;
+  outline-offset: 3px;
+}
+.desk :focus-visible {
+  outline-color: #1c5fc9;
+}
+[hidden] {
+  display: none !important;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem 2rem;
+  padding: 1.5rem 0;
+}
+.name {
+  font: 700 1.6rem/1 var(--act);
+  text-decoration: none;
+}
+nav {
+  display: flex;
+  gap: 1.5rem;
+}
+nav a {
+  padding: 0.25rem 0;
+}
+
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 1rem 3rem;
+  margin-top: 1.25rem;
+}
+h1 {
+  font-size: clamp(2.1rem, 5vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+.lead {
+  max-width: 40rem;
+  padding-bottom: 0.35rem;
+  color: #dcebe3;
+  font-size: 1.125rem;
+}
+
+/* ---- The question ---- */
+
+form label {
+  font-weight: 600;
+}
+#ask {
+  margin-top: 2rem;
+}
+.field {
+  display: flex;
+  margin-top: 0.4rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+.field:focus-within {
+  outline: 3px solid #ffd84a;
+  outline-offset: 3px;
+}
+textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 3.75rem;
+  padding: 1rem 1.1rem;
+  border: 0;
+  background: none;
+  font-size: 1.2rem;
+  line-height: 1.75rem;
+  resize: none;
+  field-sizing: content;
+}
+textarea:focus-visible {
+  outline: 0;
+}
+textarea::placeholder {
+  color: var(--quiet);
+}
+.field button {
+  padding: 0 2rem;
+  border: 0;
+  background: #ffd84a;
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+.field button:hover {
+  background: #ffe680;
+}
+.choose {
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+}
+.choose label {
+  font-weight: 400;
+}
+.choose select {
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--felt);
+  border-radius: 3px;
+  background: var(--blotter);
+}
+.tries {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.1rem;
+  color: var(--felt);
+}
+.tries span {
+  flex: none;
+}
+.tries ul {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.25rem 2rem;
+  padding: 0;
+  list-style: none;
+}
+.tries button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--felt);
+  text-underline-offset: 0.25em;
+}
+.tries button:hover {
+  text-decoration-color: #ffd84a;
+  text-decoration-thickness: 2px;
+}
+#status {
+  min-height: 1.6em;
+  margin-top: 1.75rem;
+  color: #ffe680;
+}
+.busy #status::after {
+  content: "…";
+}
+
+/* ---- The desk ---- */
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  align-items: start;
+  gap: 1.75rem;
+  margin-top: 0.5rem;
+  color: var(--ink);
+}
+.desk h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pad {
+  position: relative;
+  min-height: calc(var(--line) * 14);
+  padding: 0 1.25rem var(--line) 4.25rem;
+  background:
+    linear-gradient(90deg, transparent 3.2rem, var(--margin) 3.2rem 3.3rem, transparent 3.3rem 3.45rem, var(--margin) 3.45rem 3.55rem, transparent 3.55rem),
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)) 0 0.4rem,
+    var(--pad);
+  box-shadow: 0 1.25rem 2.5rem rgb(0 0 0 / 0.28);
+}
+.pad h2 {
+  height: calc(var(--line) * 1.5);
+  margin: 0 -1.25rem 0 -4.25rem;
+  padding: 0.6rem 1.25rem 0 4.25rem;
+  background: var(--tape);
+  color: #fff;
+}
+.pad p,
+.pad li {
+  line-height: var(--line);
+}
+.pad h2::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--line) * 1.5 + 0.35rem) 0 auto;
+  border-top: 2px dotted rgb(107 39 35 / 0.45); /* where the page tears off */
+}
+.asked {
+  padding-top: calc(var(--line) / 2);
+  color: #55502c;
+}
+.writing {
+  margin-top: var(--line);
+}
+#answer {
+  min-height: calc(var(--line) * 2);
+  font-size: 1.28rem;
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+#quotes {
+  margin-top: var(--line);
+  padding: 0;
+  list-style: none;
+}
+#quotes cite {
+  font-style: normal;
+  font-weight: 600;
+}
+#quotes q {
+  font-family: var(--act);
+  font-size: 1.12rem;
+  background: var(--pen);
+}
+#quotes .wrong q {
+  background: none;
+  text-decoration: underline wavy var(--bad) 2px;
+}
+
+/* One highlighter per quote, the same on the pad and in the act */
+.c0 {
+  --pen: #a4ee62;
+}
+.c1 {
+  --pen: #ffb0d8;
+}
+.c2 {
+  --pen: #9adfff;
+}
+.c3 {
+  --pen: #ffc274;
+}
+::highlight(number-0) {
+  background-color: #a4ee62;
+}
+::highlight(number-1) {
+  background-color: #ffb0d8;
+}
+::highlight(number-2) {
+  background-color: #9adfff;
+}
+::highlight(number-3) {
+  background-color: #ffc274;
+}
+::highlight(number-wrong) {
+  color: #b3161f;
+  text-decoration: underline wavy #b3161f 2px;
+}
+
+.verdict {
+  position: relative;
+  margin-top: var(--line);
+  padding-right: 9rem;
+}
+#checks {
+  padding: 0;
+  list-style: none;
+}
+#checks li {
+  position: relative;
+}
+#checks li::before {
+  position: absolute;
+  left: -2.9rem;
+  font-weight: 700;
+}
+#checks .ok::before {
+  content: "✓" / "Yes: ";
+  color: var(--good);
+}
+#checks .bad::before {
+  content: "✗" / "No: ";
+  color: var(--bad);
+}
+#checks .bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.stamp {
+  position: absolute;
+  right: 0;
+  top: 0.9rem;
+  padding: 0.35rem 0.8rem;
+  border: 3px solid;
+  border-radius: 4px;
+  font-size: 1.4rem;
+  line-height: 1.3;
+  rotate: -7deg;
+  mix-blend-mode: multiply;
+}
+.stamp.ok {
+  color: var(--good);
+}
+.stamp.bad {
+  color: var(--bad);
+  rotate: 5deg;
+}
+.hint {
+  margin-top: var(--line);
+  color: #55502c;
+}
+#review {
+  margin-top: var(--line);
+}
+#review button {
+  height: var(--line);
+  margin-top: calc(var(--line) / 2);
+  padding: 0 1rem;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+}
+#review .quiet {
+  background: none;
+  color: var(--ink);
+}
+
+/* The act, set like the printed consolidations: marginal notes beside the text */
+.act {
+  min-height: 28rem;
+  padding: 0 clamp(1.25rem, 3vw, 2.25rem) 2rem;
+  background: var(--paper);
+  box-shadow: 0 1.25rem 2.5rem rgb(0 0 0 / 0.28);
+}
+.act h2 {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--ink);
+}
+article {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0 1.5rem;
+  padding: 1.5rem 0;
+}
+article + article {
+  border-top: 1px solid #d5d9de;
+}
+.act .head {
+  grid-column: 1 / -1;
+  margin-bottom: 1rem;
+  font: 600 0.95rem/1.4 var(--act);
+  text-align: center;
+}
+.act .head span {
+  display: block;
+  color: var(--quiet);
+  font-weight: 400;
+}
+.act .margin {
+  grid-row: span 3;
+  color: var(--quiet);
+  font: 600 0.9rem/1.35 var(--act);
+}
+article h3 {
+  font: 400 1.05rem/1.5 var(--act);
+}
+.text {
+  margin-top: 0.25rem;
+  font: 1.17rem/1.72 var(--act);
+}
+mark {
+  background: linear-gradient(var(--pen), var(--pen)) no-repeat 0 55% / 100% 86%;
+  color: inherit;
+}
+mark b {
+  font-weight: 700;
+}
+.official,
+.more {
+  display: inline-block;
+  margin-top: 0.75rem;
+  color: var(--quiet);
+  font-size: 0.95rem;
+}
+.more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: "Radio Canada", system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.found {
+  padding: 1rem 0 0;
+  list-style: none;
+}
+.found li {
+  padding: 0.35rem 0;
+  font-family: var(--act);
+  font-size: 1.1rem;
+}
+.empty {
+  padding-top: 1.5rem;
+  color: var(--quiet);
+  font: 1.17rem/1.6 var(--act);
+}
+
+/* ---- Below the desk ---- */
+
+.below {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3.5rem;
+  margin-top: 3.5rem;
+}
+.run h2,
+.how h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.run ol {
+  padding: 0;
+  list-style: none;
+}
+.run li {
+  position: relative;
+  padding: 0.45rem 0 0.45rem 8rem;
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+  color: #dcebe3;
+}
+.run li b {
+  position: absolute;
+  left: 0;
+  color: #fff;
+}
+.run i {
+  font-style: normal;
+  color: #fff;
+}
+.how p + p,
+.how ol {
+  margin-top: 0.9rem;
+}
+.how ol {
+  padding-left: 1.4rem;
+}
+.how li {
+  margin-top: 0.4rem;
+}
+footer {
+  max-width: 46rem;
+  margin-top: 4rem;
+  padding: 1.5rem 0 3rem;
+  border-top: 1px solid rgb(255 255 255 / 0.25);
+  color: #dcebe3;
+  font-size: 0.98rem;
+}
+footer p + p {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 60rem) {
+  .desk,
+  .intro,
+  .below,
+  .tries ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .act {
+    min-height: 0;
+  }
+}
+@media (max-width: 36rem) {
+  .field {
+    flex-direction: column;
+  }
+  .field button {
+    min-height: 3.25rem;
+  }
+  .tries {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .tries button {
+    min-height: 2.75rem;
+  }
+  h1 br {
+    display: none;
+  }
+  .pad {
+    padding-left: 2.6rem;
+    background:
+      linear-gradient(90deg, transparent 1.7rem, var(--margin) 1.7rem 1.8rem, transparent 1.8rem 1.95rem, var(--margin) 1.95rem 2.05rem, transparent 2.05rem),
+      repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule) calc(var(--line) - 1px) var(--line)) 0 0.4rem,
+      var(--pad);
+  }
+  .pad h2 {
+    margin-left: -2.6rem;
+    padding-left: 2.6rem;
+  }
+  .verdict {
+    padding-right: 0;
+  }
+  .stamp {
+    position: static;
+    display: inline-block;
+    margin-bottom: 0.6rem;
+  }
+  #checks li::before {
+    left: -2.3rem;
+  }
+  article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .run li {
+    padding-left: 0;
+  }
+  .run li b {
+    position: static;
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stamp {
+    animation: land 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .fresh mark {
+    animation: stroke 0.9s 0.25s cubic-bezier(0.4, 0, 0.3, 1) both;
+  }
+  @keyframes land {
+    from {
+      opacity: 0;
+      scale: 1.8;
+    }
+  }
+  @keyframes stroke {
+    from {
+      background-size: 0 86%;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

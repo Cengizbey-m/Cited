@@ -32,8 +32,10 @@ question -> plan -> retrieve -> answer -> verify -> finish
 | Ingest | `laws.py` | Downloads the acts as XML from Justice Canada's open-data repository and cuts them into 1,042 citable sections |
 | Search | `index.py`, `embed.py` | BM25, embeddings (bge-small, computed on this machine) or both; vectors are cached by text hash |
 | Agent | `agent.py` | LangGraph state machine with a checkpoint, so a paused run can be resumed |
-| Check | `check.py` | The three checks above, no model involved |
+| Check | `check.py` | The three checks above, no model involved. It also tells where in the law each quote and number stands |
+| Page | `web/` | Plain HTML, CSS and JavaScript: the draft on a legal pad, the act beside it, every step as it happens. Change a number in the answer and it is checked again while you type |
 | Interfaces | `api.py`, `mcp_server.py`, `cli.py` | REST API (FastAPI), Model Context Protocol server, command line |
+| Limits | `access.py` | How much strangers may ask when the page is public |
 | Evaluation | `evaluate.py` | Scores search and answers on a labelled question set |
 
 ## Does the search find the right section?
@@ -58,11 +60,11 @@ question alone, as the table does, shows this plainly.
 ## Run it
 
 ```
-pip install -e .
+pip install .                                             # or uv sync, for exactly the versions in uv.lock
 cited search "Can a teller tell the client we filed a report?"   # no language model needed
 cited ask "How many days do we have to answer an access request?"
 cited eval                                                # the table above; --answers scores the whole agent
-cited serve                                               # http://localhost:8000/docs
+cited serve                                               # the page on http://localhost:8000, the API on /docs
 cited ingest                                              # refresh the acts
 ```
 
@@ -71,7 +73,13 @@ with `qwen3:4b`; set `CITED_BASE_URL`, `CITED_MODEL` and `CITED_API_KEY` for ano
 `reasoning_effort`: `none` by default, `low` for a model that cannot switch its thinking off, `omit` for a server that does
 not know the field.
 
-As tools inside Claude Code or any other MCP client (`search_law` and `read_section`):
+A public page needs a few more: `CITED_DEMO=1` lets visitors see rejected drafts and review only their own questions, and
+turns the access log off. `CITED_PER_HOUR` limits one visitor and `CITED_PER_DAY` everybody together. Several names in
+`CITED_MODEL`, separated by commas, become a choice on the page. `CITED_KEY_HEADER` names a request header that carries the
+key for the model, for platforms that hand out a fresh one with every request, so none has to be stored.
+
+As tools inside Claude Code or any other MCP client (`search_law`, `read_section`, and `check_answer` for the client's own
+drafts):
 
 ```
 claude mcp add cited -- cited mcp
@@ -81,9 +89,11 @@ With Docker: `docker build -t cited . && docker run -p 8000:8000 cited`
 
 ## Tests
 
-68 tests with a scripted model in place of the real one, so they are fast and give the same result every time. They include
-models that obey an injected order or invent a quote, a deadline or a section: each one has to be stopped by the checks.
-`ruff`, `mypy` and `pytest` run on every push, together with the search evaluation and a smoke test of the container.
+106 tests with a scripted model in place of the real one, so they are fast and give the same result every time. They include
+models that obey an injected order or invent a quote, a deadline or a section: each one has to be stopped by the checks. 10
+more open the page in a browser, on a computer and a phone, and let [axe](https://github.com/dequelabs/axe-core) look for
+accessibility faults. `ruff`, `mypy` and `pytest` run on every push, together with the search evaluation and a container
+that has to answer without any network.
 
 ## Limits
 
