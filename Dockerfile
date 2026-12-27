@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 RUN pip install --no-cache-dir uv==0.13.17
 RUN useradd --create-home app && mkdir /app && chown app /app
