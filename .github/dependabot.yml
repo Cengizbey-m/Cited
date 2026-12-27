@@ -17,3 +17,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:  # a new Python version is a decision, not a routine update
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
