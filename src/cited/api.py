@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -21,6 +22,7 @@ from .llm import ChatModel, ModelError
 if TYPE_CHECKING:  # the agent takes a second to import; the page should not wait for it
     from .agent import Agent
 
+log = logging.getLogger("cited")
 WEB = Path(__file__).parent / "web"
 OWN_FILES_ONLY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; "
@@ -117,6 +119,7 @@ def create_app(ready: Callable[[], Agent], access: Access | None = None, models:
         try:
             return shown(ready().ask(body.question, model))
         except ModelError as error:
+            log.warning("No answer: %s", error)
             raise HTTPException(502, instead(NO_MODEL, body)) from error
 
     @app.post("/ask/stream")
@@ -130,7 +133,8 @@ def create_app(ready: Callable[[], Agent], access: Access | None = None, models:
                     if "result" in step:
                         step["result"] = shown(step["result"])
                     yield json.dumps(step, ensure_ascii=False) + "\n"
-            except ModelError:
+            except ModelError as error:
+                log.warning("No answer: %s", error)
                 yield json.dumps({"step": "error", **instead(NO_MODEL, body)}, ensure_ascii=False) + "\n"
 
         return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})

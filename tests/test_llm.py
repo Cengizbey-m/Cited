@@ -73,3 +73,19 @@ def test_the_number_of_tries_can_be_lowered() -> None:
     with pytest.raises(ModelError):
         OpenAICompatible(replace(SETTINGS, tries=2), llm._client, lambda _: None).json("s", "u", {})
     assert len(requests) == 2
+
+
+def test_the_error_says_what_the_server_said_but_never_the_key() -> None:
+    refused = httpx.Response(403, json={"error": {"message": "Add a card first. You sent key."}})
+    with pytest.raises(ModelError) as caught:
+        model(refused)[0].json("s", "u", {})
+    assert str(caught.value) == 'chat/completions: 403 {"error":{"message":"Add a card first. You sent [key]."}}'
+
+
+def test_a_server_that_does_not_answer_is_named_by_its_failure() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    llm = OpenAICompatible(SETTINGS, httpx.Client(transport=httpx.MockTransport(handle)), lambda _: None)
+    with pytest.raises(ModelError, match="chat/completions: ConnectError"):
+        llm.json("s", "u", {})

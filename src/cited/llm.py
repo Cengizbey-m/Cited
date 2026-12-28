@@ -80,7 +80,14 @@ class OpenAICompatible:
             response.raise_for_status()
             return response.json()
         except (httpx.HTTPError, ValueError) as error:
-            raise ModelError(f"{path}: {type(error).__name__}") from error
+            raise ModelError(f"{path}: {self._reason(error)}") from error
+
+    def _reason(self, error: Exception) -> str:
+        """What the server said, for whoever runs this. A server may repeat the key it was sent, so that is taken out."""
+        if not isinstance(error, httpx.HTTPStatusError):
+            return type(error).__name__
+        said = " ".join(error.response.text.split())
+        return f"{error.response.status_code} {said}".replace(self.settings.api_key, "[key]")[:500]
 
     def json(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
         body = {

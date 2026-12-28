@@ -167,3 +167,13 @@ def test_the_page_runs_nothing_that_is_not_its_own(index: Index) -> None:
 @pytest.mark.parametrize("path", ["/../pyproject.toml", "/%2e%2e/api.py", "/api.py"])
 def test_the_page_serves_only_its_own_folder(index: Index, path: str) -> None:
     assert client(index).get(path).status_code == 404
+
+
+def test_why_the_model_failed_goes_to_the_log_and_not_to_the_visitor(index: Index, caplog: pytest.LogCaptureFixture) -> None:
+    api = client(index, ModelError("chat/completions: 403 add a card"), ModelError("chat/completions: 429 slow down"))
+    told = api.post("/ask", json=QUESTION).text + json.dumps(stream(api))
+    assert "add a card" not in told and "slow down" not in told
+    assert [r.getMessage() for r in caplog.records if r.name == "cited"] == [
+        "No answer: chat/completions: 403 add a card",
+        "No answer: chat/completions: 429 slow down",
+    ]
